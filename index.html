@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jadwal Harian 24 Jam</title>
+<style>
+/* Semua warna ada di :root. Ubah di sini untuk mengganti tema atau warna kategori */
+:root{--bg:#0f1218;--card:#171b24;--line:#272d3b;--text:#e9ecf3;--muted:#8a92a6;--accent:#f0b24a;
+--c-sekolah:#5b9dff;--c-tidur:#9a86f5;--c-ml:#ff6b5e;--c-belajar:#38d39f;--c-rutin:#9fb0c3;
+--r:10px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--sans)}
+.wrap{max-width:1120px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.top{display:grid;grid-template-columns:auto 1fr 1fr;gap:12px;margin-bottom:12px}
+.clock{font:600 34px var(--mono);letter-spacing:1px;line-height:1.1}
+small,.muted{color:var(--muted);font-size:12px}
+.st{border-left:4px solid var(--c,var(--line))}
+.st b{display:block;font-size:16px;margin:2px 0 6px}
+.cd{font:600 20px var(--mono);color:var(--accent)}
+.mini,.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-bottom:4px}
+.mini i,.bar i{display:block;height:100%;background:var(--c,var(--accent));transition:width .4s}
+.bar{height:10px;border-radius:5px}
+.grid{display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:12px;align-items:start}
+.col{display:grid;gap:12px}
+canvas{display:block;width:100%;aspect-ratio:1/1;touch-action:pan-y}
+.al{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:14px}
+.al i{width:10px;height:10px;border-radius:3px;flex:none}
+.al span{flex:1}
+.al b{font:13px var(--mono)}
+.sum{margin-top:8px;font-size:13px;color:var(--muted)}
+.sum.warn{color:var(--accent)}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+h2{margin:0;font-size:15px}
+.prog{display:flex;justify-content:space-between;margin-bottom:6px;font-size:14px}
+.prog b{font-family:var(--mono)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.item{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;transition:background .15s,border-color .15s}
+.item.hov{background:rgba(255,255,255,.05)}
+.item.cur{border-color:var(--accent);border-left-color:var(--c);background:rgba(240,178,74,.07)}
+.item.done .tt{color:var(--muted);text-decoration:line-through}
+.tt{display:block}
+.item input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
+.act{display:flex;gap:4px}
+button,select,input{font:inherit}
+button{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;transition:border-color .15s,transform .1s}
+button:hover{border-color:var(--accent)}
+button:active{transform:scale(.97)}
+button.sm{padding:3px 9px;font-size:12px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1a1405;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--c-sekolah);outline-offset:2px}
+form{display:grid;gap:10px}
+form label{display:grid;gap:3px;font-size:13px;color:var(--muted)}
+form input,form select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.err{color:#ff7a7a;font-size:13px;min-height:18px;margin:0}
+.empty{color:var(--muted);padding:14px 4px}
+[hidden]{display:none!important}
+@media(max-width:860px){.top{grid-template-columns:1fr}.grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="card"><div class="clock" id="clock">00:00:00</div><div class="muted" id="date"></div></div>
+    <div class="card st" id="nowCard"></div>
+    <div class="card st" id="nextCard"></div>
+  </header>
+
+  <main class="grid">
+    <div class="col">
+      <section class="card">
+        <canvas id="ring" aria-label="Diagram jam 24 jam, arahkan kursor ke sebuah busur untuk melihat detail"></canvas>
+        <div id="alloc"></div>
+        <div class="sum" id="sum"></div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <div class="prog"><span id="progTxt"></span><b id="progPct"></b></div>
+        <div class="bar"><i id="barFill" style="width:0"></i></div>
+      </section>
+
+      <section class="card">
+        <div class="head"><h2>Jadwal hari ini</h2><button type="button" id="btnAdd" class="primary">Tambah blok</button></div>
+        <ul id="list"></ul>
+      </section>
+
+      <form class="card" id="form" hidden>
+        <h2 id="formTitle">Tambah blok</h2>
+        <label>Nama kegiatan<input id="fTitle" maxlength="60" autocomplete="off"></label>
+        <div class="two">
+          <label>Mulai<input id="fStart" type="time"></label>
+          <label>Selesai<input id="fEnd" type="time"></label>
+        </div>
+        <label>Kategori<select id="fCat"></select></label>
+        <p class="err" id="fErr" role="alert"></p>
+        <div class="act"><button class="primary" type="submit">Simpan</button><button type="button" id="fCancel">Batal</button></div>
+      </form>
+
+      <button type="button" id="btnReset">Pulihkan jadwal bawaan</button>
+    </div>
+  </main>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   BAGIAN 1: DATA DAN LOGIKA JADWAL (tanpa menyentuh DOM)
+   Waktu disimpan sebagai menit sejak tengah malam (0 sampai 1439).
+   Bilangan bulat lebih mudah dibandingkan dan dijumlahkan daripada string "05.30".
+   ===================================================================== */
+const pad = n => String(n).padStart(2, "0");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CATS = {
+  sekolah: { n: "Sekolah", v: "--c-sekolah" },
+  tidur:   { n: "Tidur", v: "--c-tidur" },
+  ml:      { n: "Main ML", v: "--c-ml" },
+  belajar: { n: "Belajar eksplorasi", v: "--c-belajar" },
+  rutin:   { n: "Rutinitas", v: "--c-rutin" }
+};
+const toMin = s => {                       // "05:30" atau "05.30"; hasil NaN jika kosong atau rusak
+  const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(s || "").trim());
+  if (!m) return NaN;
+  const h = +m[1], mi = +m[2];
+  return h < 24 && mi < 60 ? h * 60 + mi : NaN;
+};
+const fmt = m => pad(Math.floor(m / 60)) + "." + pad(m % 60);
+const fmtIn = m => pad(Math.floor(m / 60)) + ":" + pad(m % 60);
+const fmtDur = m => { const h = Math.floor(m / 60), r = m % 60; return ((h ? h + " j " : "") + (r ? r + " m" : "")).trim(); };
+const fmtHMS = s => `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+
+/* Durasi memakai modulo 1440 supaya blok yang melewati tengah malam (21.30 sampai 05.30)
+   otomatis benar: (330 - 1290 + 1440) % 1440 = 480 menit. */
+const dur = b => ((b.end - b.start) % 1440 + 1440) % 1440;
+const inBlock = (b, m) => b.start < b.end ? m >= b.start && m < b.end : m >= b.start || m < b.end;
+
+const DEFAULT = [
+  ["05:30", "06:30", "Persiapan pagi & sarapan", "rutin"],
+  ["06:30", "14:30", "Sekolah", "sekolah"],
+  ["14:30", "15:30", "Pulang, makan & istirahat", "rutin"],
+  ["15:30", "17:00", "Main Mobile Legends", "ml"],
+  ["17:00", "18:30", "Mandi sore, ibadah & makan malam", "rutin"],
+  ["18:30", "20:30", "Belajar eksplorasi: Coding Rust/Python, Kalkulus & Jepang", "belajar"],
+  ["20:30", "21:00", "PR sekolah & siapkan buku besok", "belajar"],
+  ["21:00", "21:30", "Belajar santai / winding down", "belajar"],
+  ["21:30", "05:30", "Tidur malam", "tidur"]
+];
+const defaultPlan = () => DEFAULT.map(([a, b, title, cat], i) => ({ id: "d" + i, start: toMin(a), end: toMin(b), title, cat }));
+const sortPlan = p => p.sort((a, b) => a.start - b.start);
+
+/* Cakupan 24 jam dihitung per menit pada array 1440 sel. Cara ini sederhana dan
+   langsung benar untuk blok yang melewati tengah malam serta blok yang tumpang tindih. */
+function coverage(plan) {
+  const c = new Array(1440).fill(0);
+  plan.forEach(b => { for (let i = 0, m = b.start; i < dur(b); i++, m = (m + 1) % 1440) c[m]++; });
+  let used = 0, over = 0;
+  c.forEach(v => { if (v > 0) used++; if (v > 1) over++; });
+  return { used, over, free: 1440 - used };
+}
+
+/* Status real-time: kegiatan sekarang, kegiatan berikutnya, dan hitung mundur.
+   Selisih ke kegiatan berikutnya memakai modulo 86400 detik agar "besok pagi" ikut terhitung. */
+function status(plan, sec) {
+  const m = Math.floor(sec / 60);
+  const cur = plan.find(b => inBlock(b, m)) || null;
+  let next = null, best = Infinity;
+  plan.forEach(b => {
+    if (b === cur) return;
+    const d = ((b.start * 60 - sec) % 86400 + 86400) % 86400;
+    if (d > 0 && d < best) { best = d; next = b; }
+  });
+  let left = 0, frac = 0;
+  if (cur) {
+    left = ((cur.end * 60 - sec) % 86400 + 86400) % 86400 || 86400;
+    frac = 1 - left / (dur(cur) * 60);
+  }
+  return { cur, next, untilNext: next ? best : 0, left, frac: Math.min(1, Math.max(0, frac)) };
+}
+
+/* Validasi input: kosong atau tidak masuk akal ditolak dengan pesan, tidak pernah melempar error */
+function validate(title, start, end) {
+  if (!title.trim()) return "Nama kegiatan tidak boleh kosong.";
+  if (Number.isNaN(start) || Number.isNaN(end)) return "Isi jam mulai dan jam selesai.";
+  if (start === end) return "Jam mulai dan jam selesai tidak boleh sama.";
+  return "";
+}
+
+/* =====================================================================
+   BAGIAN 2: PENYIMPANAN (localStorage)
+   try/catch karena localStorage bisa gagal (mode privat, kuota penuh) dan aplikasi tidak boleh ikut mati.
+   ===================================================================== */
+const K_PLAN = "jadwal24.plan.v1", K_DONE = "jadwal24.done.v1";
+const load = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fb; } catch { return fb; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* abaikan */ } };
+/* Tanggal lokal dibuat manual. toISOString() memakai UTC, sehingga di WIB tanggal akan ganti pukul 07.00, bukan tengah malam. */
+const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const validBlock = b => b && typeof b.id === "string" && typeof b.title === "string" && b.cat in CATS &&
+  Number.isInteger(b.start) && Number.isInteger(b.end) && b.start >= 0 && b.start < 1440 && b.end >= 0 && b.end < 1440 && b.start !== b.end;
+
+let plan = load(K_PLAN, null);
+plan = Array.isArray(plan) && plan.length && plan.every(validBlock) ? sortPlan(plan) : defaultPlan();
+let done = load(K_DONE, null);
+if (!done || done.date !== todayKey() || !Array.isArray(done.ids)) done = { date: todayKey(), ids: [] };   // centang direset tiap hari
+const isDone = id => done.ids.includes(id);
+const persist = () => { save(K_PLAN, plan); save(K_DONE, done); };
+
+/* =====================================================================
+   BAGIAN 3: RENDERING
+   ===================================================================== */
+const $ = s => document.querySelector(s);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const nowSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
+let ST = status(plan, nowSec()), hoverId = null, lastCur = null;
+
+function renderStatus() {
+  const d = new Date();
+  $("#clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  $("#date").textContent = d.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const { cur, next } = ST;
+  const nc = $("#nowCard"), xc = $("#nextCard");
+  nc.style.setProperty("--c", cur ? `var(${CATS[cur.cat].v})` : "var(--line)");
+  nc.innerHTML = cur
+    ? `<small>Sedang berlangsung, ${fmt(cur.start)} sampai ${fmt(cur.end)}</small><b>${esc(cur.title)}</b><div class="mini"><i style="width:${(ST.frac * 100).toFixed(1)}%"></i></div><small>Sisa ${fmtHMS(ST.left)}</small>`
+    : `<small>Sekarang</small><b>Tidak ada kegiatan terjadwal</b>`;
+  xc.style.setProperty("--c", next ? `var(${CATS[next.cat].v})` : "var(--line)");
+  xc.innerHTML = next
+    ? `<small>Berikutnya, mulai ${fmt(next.start)}</small><b>${esc(next.title)}</b><span class="cd">${fmtHMS(ST.untilNext)}</span>`
+    : `<small>Berikutnya</small><b>Belum ada kegiatan lain</b>`;
+}
+
+function renderList() {
+  const ul = $("#list");
+  if (!plan.length) { ul.innerHTML = `<li class="empty">Belum ada jadwal. Tekan "Tambah blok" untuk membuat kegiatan pertama.</li>`; return; }
+  ul.innerHTML = plan.map(b => `
+    <li class="item${isDone(b.id) ? " done" : ""}${ST.cur && ST.cur.id === b.id ? " cur" : ""}" data-id="${b.id}" style="--c:var(${CATS[b.cat].v})">
+      <input type="checkbox" ${isDone(b.id) ? "checked" : ""} aria-label="Tandai selesai: ${esc(b.title)}">
+      <div><span class="tt">${esc(b.title)}</span><small>${fmt(b.start)} sampai ${fmt(b.end)} (${fmtDur(dur(b))}), ${CATS[b.cat].n}</small></div>
+      <div class="act"><button class="sm" data-a="edit" type="button">Ubah</button><button class="sm" data-a="del" type="button">Hapus</button></div>
+    </li>`).join("");
+}
+
+function renderProgress() {
+  const total = plan.length, n = plan.filter(b => isDone(b.id)).length;
+  /* Progres dihitung per kegiatan, bukan per durasi: tidur 8 jam akan mendominasi jika dibobot durasi. */
+  const pct = total ? Math.round(n / total * 100) : 0;
+  $("#progTxt").textContent = total ? `${n} dari ${total} kegiatan selesai hari ini` : "Belum ada kegiatan";
+  $("#progPct").textContent = pct + "%";
+  $("#barFill").style.width = pct + "%";
+}
+
+function renderAlloc() {
+  const tot = {};
+  plan.forEach(b => { tot[b.cat] = (tot[b.cat] || 0) + dur(b); });
+  $("#alloc").innerHTML = Object.keys(CATS).map(k =>
+    `<div class="al"><i style="background:var(${CATS[k].v})"></i><span>${CATS[k].n}</span><b>${fmtDur(tot[k] || 0) || "0 m"}</b></div>`).join("");
+  const c = coverage(plan), el = $("#sum");
+  el.textContent = `Terisi ${fmtDur(c.used) || "0 m"} dari 24 j` + (c.free ? `, kosong ${fmtDur(c.free)}` : "") + (c.over ? `, tumpang tindih ${fmtDur(c.over)}` : "");
+  el.className = "sum" + (c.free || c.over ? " warn" : "");
+}
+
+/* ---- Diagram jam 24 jam (Canvas). Tengah malam di atas, searah jarum jam. ---- */
+const cv = $("#ring"), cx = cv.getContext("2d");
+const geo = (W, H) => { const s = Math.min(W, H); return { s, x: W / 2, y: H / 2, R: s * .36, T: s * .12 }; };
+const ang = m => m / 1440 * 2 * Math.PI - Math.PI / 2;
+function trunc(t, w) { while (t.length > 1 && cx.measureText(t).width > w) t = t.slice(0, -2) + "…"; return t; }
+
+function drawRing(sec) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (W < 2 || H < 2) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.clearRect(0, 0, W, H);
+  const g = geo(W, H), sans = css("--sans"), mono = css("--mono");
+  cx.lineWidth = g.T; cx.strokeStyle = css("--line");
+  cx.beginPath(); cx.arc(g.x, g.y, g.R, 0, 7); cx.stroke();
+  plan.forEach(b => {
+    const hov = b.id === hoverId;
+    cx.lineWidth = g.T + (hov ? 10 : 0);
+    cx.strokeStyle = css(CATS[b.cat].v);
+    cx.globalAlpha = isDone(b.id) ? .45 : 1;          // blok selesai dipudarkan
+    cx.beginPath();
+    cx.arc(g.x, g.y, g.R, ang(b.start) + .006, ang(b.start) + dur(b) / 1440 * 2 * Math.PI - .006);   // celah kecil antar blok
+    cx.stroke();
+  });
+  cx.globalAlpha = 1;
+  cx.strokeStyle = css("--muted"); cx.fillStyle = css("--muted"); cx.lineWidth = 1;
+  cx.font = `${Math.max(11, g.s * .03)}px ${mono}`; cx.textAlign = "center"; cx.textBaseline = "middle";
+  for (let h = 0; h < 24; h++) {
+    const a = ang(h * 60), r0 = g.R + g.T / 2 + 14, r1 = r0 + (h % 6 ? 4 : 9);
+    cx.beginPath(); cx.moveTo(g.x + Math.cos(a) * r0, g.y + Math.sin(a) * r0); cx.lineTo(g.x + Math.cos(a) * r1, g.y + Math.sin(a) * r1); cx.stroke();
+    if (h % 6 === 0) cx.fillText(pad(h), g.x + Math.cos(a) * (r1 + 13), g.y + Math.sin(a) * (r1 + 13));
+  }
+  const a = ang(sec / 60);                            // jarum posisi waktu sekarang
+  cx.strokeStyle = css("--text"); cx.lineWidth = 2.5; cx.lineCap = "round";
+  cx.beginPath(); cx.moveTo(g.x + Math.cos(a) * (g.R - g.T / 2 - 4), g.y + Math.sin(a) * (g.R - g.T / 2 - 4));
+  cx.lineTo(g.x + Math.cos(a) * (g.R + g.T / 2 + 8), g.y + Math.sin(a) * (g.R + g.T / 2 + 8)); cx.stroke();
+  cx.lineCap = "butt";
+  const hb = plan.find(b => b.id === hoverId), b = hb || ST.cur, maxW = g.R * 1.45;
+  cx.fillStyle = css("--muted"); cx.font = `${Math.max(11, g.s * .03)}px ${sans}`;
+  cx.fillText(hb ? CATS[hb.cat].n : "Sekarang", g.x, g.y - g.s * .09);
+  cx.fillStyle = css("--text"); cx.font = `600 ${Math.max(14, g.s * .038)}px ${sans}`;
+  cx.fillText(b ? trunc(b.title, maxW) : "Tidak ada kegiatan", g.x, g.y - g.s * .02);
+  cx.fillStyle = css("--muted"); cx.font = `${Math.max(12, g.s * .032)}px ${mono}`;
+  cx.fillText(b ? `${fmt(b.start)} - ${fmt(b.end)}` : "", g.x, g.y + g.s * .045);
+  if (b) cx.fillText(fmtDur(dur(b)), g.x, g.y + g.s * .09);
+}
+let raf = 0;
+const redraw = () => { raf = raf || requestAnimationFrame(() => { raf = 0; drawRing(nowSec()); }); };   // gabungkan beberapa permintaan jadi satu frame
+
+function setHover(id) {
+  if (id === hoverId) return;
+  hoverId = id;
+  document.querySelectorAll(".item").forEach(li => li.classList.toggle("hov", li.dataset.id === id));
+  redraw();
+}
+function ringPointer(e) {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+  const g = geo(r.width, r.height), d = Math.hypot(x, y);
+  if (d < g.R - g.T / 2 - 6 || d > g.R + g.T / 2 + 10) return setHover(null);
+  let t = Math.atan2(y, x) + Math.PI / 2; if (t < 0) t += 2 * Math.PI;
+  const bl = plan.find(b => inBlock(b, t / (2 * Math.PI) * 1440));
+  setHover(bl ? bl.id : null);
+}
+cv.addEventListener("pointermove", ringPointer);
+cv.addEventListener("pointerdown", ringPointer);
+cv.addEventListener("pointerleave", () => setHover(null));
+
+/* =====================================================================
+   BAGIAN 4: INTERAKSI
+   ===================================================================== */
+function renderAll() {
+  ST = status(plan, nowSec()); lastCur = ST.cur ? ST.cur.id : null;
+  renderList(); renderAlloc(); renderProgress(); renderStatus(); redraw();
+}
+
+/* Ticker 1 detik sudah cukup karena satuan terkecil yang tampil adalah detik. Setiap tick
+   membaca ulang Date() (bukan menambah penghitung sendiri) agar tidak melenceng saat tab di-background. */
+function tick() {
+  if (done.date !== todayKey()) { done = { date: todayKey(), ids: [] }; persist(); renderAll(); return; }   // lewat tengah malam: centang direset
+  const s = nowSec();
+  ST = status(plan, s);
+  const id = ST.cur ? ST.cur.id : null;
+  if (id !== lastCur) { lastCur = id; renderList(); }       // daftar hanya digambar ulang saat kegiatan berganti
+  renderStatus(); drawRing(s);
+}
+setInterval(tick, 1000);
+document.addEventListener("visibilitychange", tick);
+new ResizeObserver(redraw).observe(cv);
+
+$("#list").addEventListener("change", e => {
+  const li = e.target.closest(".item"); if (!li || e.target.type !== "checkbox") return;
+  const id = li.dataset.id;
+  done.ids = done.ids.filter(x => x !== id);
+  if (e.target.checked) done.ids.push(id);
+  li.classList.toggle("done", e.target.checked);          // ubah in-place agar fokus keyboard tidak hilang
+  save(K_DONE, done); renderProgress(); redraw();
+});
+$("#list").addEventListener("click", e => {
+  const btn = e.target.closest("button"), li = e.target.closest(".item"); if (!btn || !li) return;
+  const b = plan.find(x => x.id === li.dataset.id); if (!b) return;
+  if (btn.dataset.a === "edit") openForm(b);
+  if (btn.dataset.a === "del" && confirm(`Hapus "${b.title}" dari jadwal?`)) {
+    plan = plan.filter(x => x.id !== b.id); done.ids = done.ids.filter(x => x !== b.id);
+    persist(); renderAll();
+  }
+});
+$("#list").addEventListener("mouseover", e => { const li = e.target.closest(".item"); setHover(li ? li.dataset.id : null); });
+$("#list").addEventListener("mouseleave", () => setHover(null));
+
+/* ---- Form tambah dan ubah ---- */
+let editId = null;
+$("#fCat").innerHTML = Object.keys(CATS).map(k => `<option value="${k}">${CATS[k].n}</option>`).join("");
+function openForm(b) {
+  editId = b ? b.id : null;
+  $("#formTitle").textContent = b ? "Ubah blok" : "Tambah blok";
+  $("#fTitle").value = b ? b.title : "";
+  $("#fStart").value = b ? fmtIn(b.start) : "08:00";
+  $("#fEnd").value = b ? fmtIn(b.end) : "09:00";
+  $("#fCat").value = b ? b.cat : "rutin";
+  $("#fErr").textContent = "";
+  $("#form").hidden = false;
+  $("#fTitle").focus(); $("#form").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+$("#btnAdd").addEventListener("click", () => openForm(null));
+$("#fCancel").addEventListener("click", () => { $("#form").hidden = true; });
+$("#form").addEventListener("submit", e => {
+  e.preventDefault();
+  const title = $("#fTitle").value.trim().slice(0, 60), start = toMin($("#fStart").value), end = toMin($("#fEnd").value);
+  const err = validate(title, start, end);
+  if (err) { $("#fErr").textContent = err; return; }
+  const cat = $("#fCat").value in CATS ? $("#fCat").value : "rutin";
+  const ex = plan.find(x => x.id === editId);
+  if (ex) Object.assign(ex, { title, start, end, cat });
+  else plan.push({ id: "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, start, end, cat });
+  sortPlan(plan); persist();
+  $("#form").hidden = true; renderAll();
+});
+$("#btnReset").addEventListener("click", () => {
+  if (!confirm("Kembalikan semua blok ke jadwal bawaan? Perubahanmu akan hilang.")) return;
+  plan = defaultPlan(); done = { date: todayKey(), ids: [] }; persist(); renderAll();
+});
+
+renderAll();
+</script>
+</body>
+</html>
